@@ -36,6 +36,13 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .btn-round{pointer-events:auto;border:0;width:44px;height:44px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);font-size:20px;cursor:pointer}
 .overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px}
+.overlay.scroll{justify-content:flex-start;gap:0;padding:0}
+.ward-scroll{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;display:flex;flex-direction:column;align-items:center;gap:18px;
+  padding:calc(env(safe-area-inset-top,0px) + 20px) max(16px,env(safe-area-inset-right,0px)) 24px max(16px,env(safe-area-inset-left,0px))}
+.ward-scroll .cards{touch-action:pan-y;flex-shrink:0}
+.done-bar{flex:0 0 auto;width:100%;display:flex;justify-content:center;padding:12px 16px calc(env(safe-area-inset-bottom,0px) + 16px);background:rgba(255,240,250,.92);box-shadow:0 -6px 20px rgba(120,60,140,.12)}
+.fever{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 64px);transform:translateX(-50%);pointer-events:none;font-family:var(--display);font-weight:800;font-size:22px;color:#fff;padding:6px 18px;border-radius:999px;background:linear-gradient(90deg,#ff6fb5,#b48cff,#5aa8ff,#ff6fb5);background-size:300% 100%;animation:fev 1.2s linear infinite;box-shadow:var(--shadow)}
+@keyframes fev{to{background-position:300% 0}}
 .overlay.dim{background:rgba(255,240,250,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 h1{font-family:var(--display);font-weight:800;font-size:clamp(34px,8vw,64px);line-height:.95;margin:0;text-wrap:balance;
   background:linear-gradient(100deg,#9b5cff,#ff6fb5 50%,#5aa8ff);-webkit-background-clip:text;background-clip:text;color:transparent;
@@ -101,11 +108,15 @@ h2{font-family:var(--display);font-weight:800;font-size:clamp(28px,6vw,44px);mar
   </div>
 </div>
 
-<div class="overlay dim" id="wardrobe" hidden>
+<div class="overlay dim scroll" id="wardrobe" hidden>
+  <div class="ward-scroll" id="wardScroll">
   <h2>Šatník 👗</h2>
+  <p class="sub" id="wardText"></p>
   <div class="cards small" id="owned"></div>
-  <button class="big alt" id="wardBack">Zpět</button>
+  </div>
+  <div class="done-bar"><button class="big" id="wardBack">Hotovo ✓</button></div>
 </div>
+<div class="fever" id="fever" hidden>⚡ Dvojité body ×2</div>
 
 <div class="overlay dim" id="oops" hidden>
   <h2>Nevadí! 💜</h2>
@@ -246,6 +257,27 @@ addEventListener('resize', resize); resize();
 
 /* ---------- textures ---------- */
 function canvasTex(size, draw) { const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+// skated rink ice: pale frosty base with curved blade scratches and a few deeper grooves
+const iceTex = canvasTex(512, (g, s) => {
+  g.fillStyle = '#eef2fb'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * .5})`; g.fillRect(Math.random() * s, Math.random() * s, 2, 2); }
+  g.lineCap = 'round';
+  for (let i = 0; i < 170; i++) {
+    const x = Math.random() * s, y = Math.random() * s, r = 60 + Math.random() * 340, a0 = Math.random() * 6.28, len = .15 + Math.random() * .55;
+    const deep = Math.random() < .25;
+    g.strokeStyle = deep ? `rgba(170,185,215,${.35 + Math.random() * .3})` : `rgba(255,255,255,${.45 + Math.random() * .5})`;
+    g.lineWidth = deep ? 1.2 : .6 + Math.random() * 1.6;
+    for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) { g.beginPath(); g.arc(x + dx, y + dy, r, a0, a0 + len); g.stroke(); }
+  }
+  for (let i = 0; i < 30; i++) { // snow spray left by stops
+    const x = Math.random() * s, y = Math.random() * s; const gr = g.createRadialGradient(x, y, 0, x, y, 18); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - 18, y - 18, 36, 36);
+  }
+});
+iceTex.wrapS = iceTex.wrapT = THREE.RepeatWrapping; iceTex.repeat.set(.45, .45); iceTex.anisotropy = 4;
+const flakeTex = canvasTex(64, (g, s) => {
+  g.translate(s / 2, s / 2); g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = 'round'; g.shadowColor = '#fff'; g.shadowBlur = 6;
+  for (let i = 0; i < 6; i++) { g.save(); g.rotate(i * Math.PI / 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -s * .42); g.moveTo(0, -s * .26); g.lineTo(-s * .1, -s * .36); g.moveTo(0, -s * .26); g.lineTo(s * .1, -s * .36); g.stroke(); g.restore(); }
+});
 const glitterTex = canvasTex(256, (g, s) => {
   g.fillStyle = '#ececf4'; g.fillRect(0, 0, s, s);
   for (let i = 0; i < 900; i++) {
@@ -571,7 +603,7 @@ function ringMat(color, kind) {
   // solid pastel platforms with a glitter finish
   const k = color + kind; if (matCache.has(k)) return matCache.get(k);
   const c = kind === 'danger' ? '#4a3f6e' : color;
-  const m = M(c, { roughness: .3, metalness: .1, map: glitterTex, emissive: c, emissiveIntensity: kind === 'danger' ? .25 : .1 });
+  const m = M(c, { roughness: .22, metalness: .05, map: iceTex, emissive: c, emissiveIntensity: kind === 'danger' ? .25 : .08 });
   matCache.set(k, m); return m;
 }
 const floorY = i => -i * SP;
@@ -668,7 +700,7 @@ function setSeason(season) {
 }
 let curSeason = SEASONS[0];
 // sparkle bursts
-const BN = 120, burst = makePoints(BN, .2, starTex, true), bVel = new Float32Array(BN * 3), bLife = new Float32Array(BN);
+const BN = 160, burst = makePoints(BN, .24, flakeTex, false), bVel = new Float32Array(BN * 3), bLife = new Float32Array(BN);
 let bIdx = 0;
 function doBurst(x, y, z, colors, n = 14, speed = 3) {
   const pos = burst.geometry.attributes.position.array, col = burst.geometry.attributes.color.array, c = new THREE.Color();
@@ -702,13 +734,13 @@ function wearOutfit(id) {
 
 /* ---------- game state ---------- */
 let state = 'menu', level = save.level, rotY = -SA / 2, camY = 0, camFloor = 0, time = 0;
-const ch = { y: .5, vy: 0, next: 0, hearts: 3, checkpoint: 0, air: 0, move: null, moveT: 0, squash: 0, inv: 0, done: false };
+const ch = { y: .5, vy: 0, next: 0, hearts: 3, checkpoint: 0, air: 0, move: null, moveT: 0, squash: 0, inv: 0, done: false, fever: 0, spinT: 0 };
 let lastMove = -1;
 
 function startLevel(L) {
   level = L; save.level = L; persist();
   buildTower(L);
-  Object.assign(ch, { y: .6, vy: 0, next: 0, hearts: 3, checkpoint: 0, air: 0, move: null, moveT: 0, squash: 0, inv: 0, done: false });
+  Object.assign(ch, { y: .6, vy: 0, next: 0, hearts: 3, checkpoint: 0, air: 0, move: null, moveT: 0, squash: 0, inv: 0, done: false }); stopFever();
   rotY = -SA / 2; camY = camFloor = 0;
   updateHud();
 }
@@ -732,19 +764,57 @@ function toast(text) {
 const dying = [];
 function passFloor() {
   const f = floors[ch.next]; if (f) dying.push({ f, t: 0 });
-  ch.next++; ch.air++; save.stars++;
+  ch.next++; ch.air++; save.stars += ch.fever > 0 ? 2 : 1;
+  if (ch.air === 2) startFever();
   if (ch.next % 10 === 0 && ch.next < FLOORS && ch.next > ch.checkpoint) { ch.checkpoint = ch.next; setTimeout(() => { toast('⭐ Hvězdička!'); sfx.star(); }, 500); }
   sfx.pass(ch.air - 1);
-  doBurst(0, ch.y + .3, CHAR_R, ['#ffffff', '#ffd6f2', '#c7a4ff', '#9fd0ff'], 10, 2.5);
+  doBurst(0, ch.y + .3, CHAR_R, ['#ffffff', '#e3f2ff', '#cfe6ff'], 10, 2.5);
   // figure-skating move
-  if (!ch.move || ch.air >= 2) {
+  if (ch.spinT > 0) { if (ch.air === 1) toast(ch.fever > 0 ? '+2 ✨' : '+1'); }
+  else if (!ch.move) {
     let m;
     if (ch.air === 1) { let k; do k = Math.floor(Math.random() * MOVES.length); while (k === lastMove); lastMove = k; m = MOVES[k]; toast(m.label); }
-    else { m = Object.assign({}, MOVES[1], { turns: ch.air === 2 ? 2.5 : 3.5, dur: 1.15 }); toast(ch.air === 2 ? 'Dvojitý axel!' : ch.air === 3 ? 'Trojitý axel!!' : 'Super skok! ✨'); }
     ch.move = m; ch.moveT = 0; ch.spinStart = lotta.userData.ry;
   }
   updateHud();
 }
+/* ---------- double-points mode: two floors in one drop ---------- */
+const FEVER_TIME = 10, SPIN_TIME = 5;
+function startFever() {
+  const was = ch.fever > 0;
+  ch.fever = FEVER_TIME; ch.spinT = SPIN_TIME; ch.move = null;
+  toast('Dvojité body! ⚡'); $('fever').hidden = false;
+  if (!was) music.start();
+}
+function stopFever() { ch.fever = 0; ch.spinT = 0; $('fever').hidden = true; music.stop(); }
+// motivational loop, synthesised in the browser (original, no samples): 128 BPM, bass + chords + melody + light drums
+const music = (() => {
+  let timer = null, step = 0, next = 0, bus = null;
+  const BPM = 128, S16 = 60 / BPM / 4;
+  const prog = [[60, 64, 67], [67, 71, 74], [69, 72, 76], [65, 69, 72]]; // C G Am F
+  const mel = [72, 0, 76, 79, 0, 76, 74, 0, 72, 0, 74, 76, 79, 0, 81, 79, 74, 0, 71, 74, 0, 79, 76, 74, 72, 0, 74, 76, 72, 0, 69, 0,
+               69, 0, 72, 76, 0, 72, 69, 0, 72, 0, 76, 79, 81, 0, 79, 76, 77, 0, 76, 72, 0, 69, 72, 0, 74, 76, 77, 79, 84, 0, 79, 0];
+  const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+  function note(f, t, d, type, vol) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(bus); o.start(t); o.stop(t + d + .03); }
+  function kick(t) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + .12); g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .18); o.connect(g).connect(bus); o.start(t); o.stop(t + .2); }
+  function hat(t, v) { const len = .04, b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'highpass'; f.frequency.value = 7000; g.gain.value = v; src.buffer = b; src.connect(f).connect(g).connect(bus); src.start(t); }
+  function tick() {
+    while (next < ac.currentTime + .15) {
+      const bar = Math.floor(step / 16) % 4, s16 = step % 16, ch3 = prog[bar];
+      if (s16 % 4 === 0) kick(next);
+      if (s16 % 2 === 1) hat(next, .05);
+      if (s16 % 4 === 2) note(hz(ch3[0] - 24), next, .22, 'triangle', .14);
+      if (s16 === 0 || s16 === 6 || s16 === 10) ch3.forEach(n => note(hz(n), next, .3, 'sawtooth', .018));
+      const m = mel[step % mel.length]; if (m) note(hz(m), next, .2, 'square', .03), note(hz(m + 12), next, .15, 'sine', .02);
+      step++; next += S16;
+    }
+  }
+  return {
+    start() { if (!save.sound || !ac || timer) return; bus = ac.createGain(); bus.gain.value = .9; bus.connect(ac.destination); step = 0; next = ac.currentTime + .05; timer = setInterval(tick, 40); tick(); },
+    stop() { if (!timer) return; clearInterval(timer); timer = null; const b = bus; b.gain.setTargetAtTime(.0001, ac.currentTime, .15); setTimeout(() => b.disconnect(), 800); },
+  };
+})();
 function land(type) {
   const fy = floorY(ch.next);
   ch.y = fy; ch.vy = BOUNCE; ch.squash = 1; ch.air = 0;
@@ -756,12 +826,12 @@ function land(type) {
     if (ch.hearts <= 0) { oops(); return; }
   } else {
     sfx.bounce();
-    doBurst(0, fy + .05, CHAR_R, [curSeason.rings[ch.next % 3], '#ffffff'], 6, 1.6);
+    doBurst(0, fy + .05, CHAR_R, ['#ffffff', '#e3f2ff', '#bfe0ff'], 9, 1.8);
   }
   if (ch.next > 0 && ch.next % 10 === 0 && ch.next > ch.checkpoint) { ch.checkpoint = ch.next; toast('⭐ Hvězdička!'); sfx.star(); }
 }
 function oops() {
-  state = 'oops'; $('oops').hidden = false;
+  stopFever(); state = 'oops'; $('oops').hidden = false;
   setTimeout(() => {
     $('oops').hidden = true;
     const c = ch.checkpoint; const t = levelData[c]; let j = t.findIndex(v => v === 0); if (j < 0) j = 0;
@@ -776,7 +846,7 @@ function oops() {
   }, 1600);
 }
 function finishLevel() {
-  if (ch.done) return; ch.done = true; state = 'won'; sfx.win(); toast('Hurá! 🎉');
+  if (ch.done) return; stopFever(); ch.done = true; state = 'won'; sfx.win(); toast('Hurá! 🎉');
   for (let k = 0; k < 6; k++) setTimeout(() => doBurst((Math.random() - .5) * 3, floorY(FLOORS) + 1, 1 + Math.random(), RAINBOW, 18, 4.5), k * 180);
   setTimeout(showUnlock, 2200);
 }
@@ -823,7 +893,13 @@ $('nextBtn').onclick = () => {
 $('toMenuBtn').onclick = () => { sfx.click(); $('complete').hidden = true; $('hud').hidden = true; startLevel(level + 1); state = 'menu'; $('menu').hidden = false; menuText(); };
 function showWardrobe() {
   const box = $('owned'); box.innerHTML = '';
-  save.owned.map(outfit).forEach(o => box.appendChild(card(o, pick => { wearOutfit(pick.id); showWardrobe(); }, o.id === save.wear[save.hero], undefined, (save.fresh || []).includes(o.id) ? '✨ ' + o.name : o.name)));
+  save.owned.map(outfit).forEach(o => box.appendChild(card(o, pick => {
+    wearOutfit(pick.id); box.querySelectorAll('.card').forEach(c => c.classList.toggle('on', c.dataset.id === pick.id));
+    $('wardText').textContent = `${hero().name} má na sobě: ${pick.name}`; buildCharacters();
+  }, o.id === save.wear[save.hero], undefined, (save.fresh || []).includes(o.id) ? '✨ ' + o.name : o.name)));
+  box.querySelectorAll('.card').forEach((c, i) => c.dataset.id = save.owned[i]);
+  $('wardText').textContent = `${hero().name} má na sobě: ${outfit(save.wear[save.hero]).name}. Ťukni na jiné šaty.`;
+  $('wardScroll').scrollTop = 0;
   save.fresh = []; persist();
   $('menu').hidden = true; $('wardrobe').hidden = false;
 }
@@ -842,11 +918,11 @@ $('playBtn').onclick = () => {
   toast(`${curSeason.icon} Level ${level}`);
 };
 $('wardBtn').onclick = () => { ensureAudio(); sfx.click(); showWardrobe(); };
-$('wardBack').onclick = () => { sfx.click(); $('wardrobe').hidden = true; $('menu').hidden = false; };
+$('wardBack').onclick = () => { sfx.click(); persist(); $('wardrobe').hidden = true; $('menu').hidden = false; menuText(); };
 $('soundBtn').onclick = () => { save.sound = !save.sound; persist(); ensureAudio(); sfx.click(); $('soundBtn').textContent = save.sound ? '🔊 Zvuk' : '🔈 Ticho'; };
 $('soundBtn').textContent = save.sound ? '🔊 Zvuk' : '🔈 Ticho';
-$('homeBtn').onclick = () => { if (state === 'play') { state = 'paused'; $('paused').hidden = false; } };
-$('resumeBtn').onclick = () => { $('paused').hidden = true; state = 'play'; };
+$('homeBtn').onclick = () => { if (state === 'play') { state = 'paused'; $('paused').hidden = false; music.stop(); } };
+$('resumeBtn').onclick = () => { $('paused').hidden = true; state = 'play'; if (ch.fever > 0) music.start(); };
 $('quitBtn').onclick = () => { $('paused').hidden = true; $('hud').hidden = true; startLevel(level); state = 'menu'; $('menu').hidden = false; menuText(); };
 function showHeroes() {
   const box = $('heroes'); box.innerHTML = '';
@@ -869,6 +945,11 @@ function pose(g, dt) {
     u.ry = ch.spinStart + m.turns * Math.PI * 2 * (sp < .5 ? 2 * sp * sp : 1 - Math.pow(-2 * sp + 2, 2) / 2);
     if (ch.moveT >= 1) ch.move = null;
     for (const k in POSE_DEF) u.cur[k] += (target[k] - u.cur[k]) * Math.min(1, dt * 30);
+  } else if (g === lotta && ch.spinT > 0) {
+    // fast celebration spin: pirouette with arms overhead
+    Object.assign(target, POSE.piroUp); const ramp = Math.min(1, ch.spinT / .8, (SPIN_TIME - ch.spinT) / .4 + .2);
+    u.ry += dt * 16 * ramp;
+    for (const k in POSE_DEF) u.cur[k] += (target[k] - u.cur[k]) * Math.min(1, dt * 12);
   } else {
     if (g === lotta) {
       const up = Math.max(0, Math.min(1, ch.vy / BOUNCE)), cr = Math.sin(Math.min(1, ch.squash) * Math.PI) * .8;
@@ -900,6 +981,10 @@ function frame(now) {
       if (t === 1 && state === 'play') passFloor(); else land(t);
     }
     ch.inv -= dt;
+    if (state === 'play') {
+      if (ch.spinT > 0) ch.spinT = Math.max(0, ch.spinT - dt);
+      if (ch.fever > 0) { ch.fever -= dt; $('fever').textContent = `⚡ Dvojité body ×2 · ${Math.ceil(ch.fever)} s`; if (ch.fever <= 0) stopFever(); else if (Math.random() < dt * 20) doBurst((Math.random() - .5) * .6, ch.y + .8, CHAR_R, RAINBOW, 1, 1.5); }
+    }
   }
   tower.rotation.y = rotY;
   camFloor = Math.min(camFloor, ch.y);
