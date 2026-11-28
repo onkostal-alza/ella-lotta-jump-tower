@@ -135,8 +135,8 @@ const SEASONS = [
 ];
 
 const HEROES = {
-  ella: { key: 'ella', name: 'Ella', dat: 'Elle', hair: '#e8cf93', len: 'short', eyes: '#7d9ab4', freckles: false, smile: 'soft' },
-  lotta: { key: 'lotta', name: 'Lotta', dat: 'Lottě', hair: '#dcb36c', len: 'long', eyes: '#6b3b1e', freckles: true, smile: 'big' },
+  ella: { key: 'ella', name: 'Ella', dat: 'Elle', hair: '#d9c08a', len: 'short', eyes: '#7f9ab0', freckles: false, smile: 'soft', gem: '#4a6cff' },
+  lotta: { key: 'lotta', name: 'Lotta', dat: 'Lottě', hair: '#cf9f5c', len: 'long', eyes: '#5e3418', freckles: true, smile: 'big', gem: '#ffffff' },
 };
 const OUTFITS = [
   { id: 'ella', name: 'Ellino růžové', dress: '#ff5fa8', top: '#ffd3e8', acc: 'daisy', accC: '#ffe066' },
@@ -236,6 +236,49 @@ const petalTex = canvasTex(64, (g, s) => { g.fillStyle = '#fff'; g.beginPath(); 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .5 }, o));
 function starShape(r1, r2) { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? r2 : r1, a = i * Math.PI / 5 + Math.PI / 2; i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r); } return s; }
 
+const faceTexCache = {};
+function faceTex(h) {
+  // Face painted on a canvas and wrapped on the head sphere. 1024x512 keeps pixels square on the sphere; the face is centred at (256, 256).
+  return canvasTex2(1024, 512, (g) => {
+    g.fillStyle = '#ffdcc8'; g.fillRect(0, 0, 1024, 512);
+    g.save(); g.translate(256, 250); g.scale(1.32, 1.32);
+    const big = h.smile === 'big';
+    for (const s of [-1, 1]) { // blush
+      const gr = g.createRadialGradient(s * 74, 46, 0, s * 74, 46, big ? 40 : 34); gr.addColorStop(0, big ? 'rgba(255,135,160,.6)' : 'rgba(255,150,170,.42)'); gr.addColorStop(1, 'rgba(255,150,170,0)');
+      g.fillStyle = gr; g.fillRect(s * 74 - 50, -4, 100, 100);
+    }
+    if (h.freckles) { g.fillStyle = 'rgba(176,108,70,.55)'; const r = rng(7); for (let i = 0; i < 26; i++) { const x = (r() - .5) * 150, y = 22 + r() * 36; if (Math.abs(x) < 12 && y < 30) continue; g.beginPath(); g.arc(x, y, 1.6 + r() * 1.4, 0, 7); g.fill(); } }
+    else { g.fillStyle = 'rgba(176,108,70,.25)'; for (const [x, y] of [[-40, 30], [-52, 38], [44, 32], [54, 40]]) { g.beginPath(); g.arc(x, y, 1.5, 0, 7); g.fill(); } }
+    const ew = big ? 27 : 26, eh = big ? 20 : 17, ir = big ? 15 : 13.5;
+    for (const s of [-1, 1]) {
+      const ex = s * 60;
+      g.save(); g.beginPath(); // almond eye
+      g.moveTo(ex - ew, 2); g.quadraticCurveTo(ex, -eh * 1.6, ex + ew, 2); g.quadraticCurveTo(ex, eh * 1.25, ex - ew, 2); g.closePath();
+      g.fillStyle = '#ffffff'; g.fill(); g.clip();
+      const ig = g.createRadialGradient(ex, 0, 2, ex, 0, ir); ig.addColorStop(0, new THREE.Color(h.eyes).lerp(new THREE.Color('#ffffff'), .25).getStyle()); ig.addColorStop(.75, h.eyes); ig.addColorStop(1, new THREE.Color(h.eyes).multiplyScalar(.55).getStyle());
+      g.fillStyle = ig; g.beginPath(); g.arc(ex, 0, ir, 0, 7); g.fill();
+      g.fillStyle = '#1b1016'; g.beginPath(); g.arc(ex, 0, ir * .45, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(ex + 5, -6, 4.2, 0, 7); g.fill(); g.beginPath(); g.arc(ex - 4, 5, 1.8, 0, 7); g.fill();
+      g.restore();
+      g.strokeStyle = '#4a2a22'; g.lineWidth = big ? 4 : 3.2; g.lineCap = 'round'; // upper lid + lashes
+      g.beginPath(); g.moveTo(ex - ew, 2); g.quadraticCurveTo(ex, -eh * 1.6, ex + ew, 2); g.stroke();
+      g.lineWidth = 2.2; const lashes = big ? 4 : 3;
+      for (let i = 0; i < lashes; i++) { const t = .55 + i * .14, x = ex + s * (t - .5) * ew * 2, y = -eh * .78 + Math.pow((t - .5) * 2, 2) * eh * .7; g.beginPath(); g.moveTo(x, y); g.lineTo(x + s * 7, y - 6); g.stroke(); }
+      g.strokeStyle = new THREE.Color(h.hair).multiplyScalar(.72).getStyle(); g.lineWidth = big ? 5 : 4; // brows
+      g.beginPath(); g.moveTo(ex - s * 22, -34); g.quadraticCurveTo(ex + s * 2, big ? -48 : -44, ex + s * 26, -36); g.stroke();
+    }
+    g.fillStyle = 'rgba(205,130,110,.55)'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 8, 44, 3.4, 2.2, 0, 0, 7); g.fill(); } // nostrils
+    // mouth: Ella a soft closed smile, Lotta a wide happy grin
+    const mw = big ? 46 : 26, my = big ? 74 : 76, curve = big ? 20 : 9;
+    g.fillStyle = big ? '#e6788a' : '#e98f9b';
+    g.beginPath(); g.moveTo(-mw, my - 2); g.quadraticCurveTo(0, my + curve * 1.9, mw, my - 2); g.quadraticCurveTo(0, my + curve * .55, -mw, my - 2); g.fill();
+    g.strokeStyle = '#b8505f'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(-mw, my - 2); g.quadraticCurveTo(0, my + curve * .9, mw, my - 2); g.stroke();
+    if (big) { g.strokeStyle = 'rgba(200,110,110,.5)'; g.lineWidth = 2; for (const s of [-1, 1]) { g.beginPath(); g.arc(s * (mw + 4), my - 6, 7, s > 0 ? 2.4 : -.4, s > 0 ? 3.6 : .8); g.stroke(); } }
+    g.restore();
+  });
+}
+function canvasTex2(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+
 function buildGirl(o, hero) {
   const g = new THREE.Group(), root = new THREE.Group(), body = new THREE.Group();
   g.add(root); root.add(body); root.position.y = .66; body.position.y = -.66;
@@ -261,50 +304,38 @@ function buildGirl(o, hero) {
     p.rotation.z = side * .35; body.add(p); return p;
   }
   const armL = arm(-1), armR = arm(1);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.2, 24, 18), skin); head.position.y = 1.13; body.add(head);
-  const capT = hero.len === 'long' ? .5 : .56;
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(.218, 24, 14, 0, Math.PI * 2, 0, Math.PI * capT), hairM); cap.position.set(0, 1.14, -.02); cap.rotation.x = hero.len === 'long' ? -.5 : -.32; body.add(cap);
-  const back = new THREE.Mesh(new THREE.SphereGeometry(.205, 16, 12), hairM); back.position.set(0, 1.1, -.06); back.scale.set(1.06, 1, .92); body.add(back);
-  // wavy hair flowing down the back: shoulder length for Ella, long for Lotta
-  const layers = hero.len === 'long' ? 6 : 3;
-  for (let i = 0; i < layers; i++) {
-    const l = new THREE.Mesh(new THREE.SphereGeometry(.1, 14, 10), hairM);
-    l.position.set((i % 2 ? .016 : -.016), 1.0 - i * .078, -.11 - i * .012);
-    l.scale.set(1.9 + i * .06, .72, .6); body.add(l);
-  }
-  // strands framing the face
-  const side = hero.len === 'long' ? 4 : 2;
-  for (const sx of [-1, 1]) for (let i = 0; i < side; i++) {
-    const st = new THREE.Mesh(new THREE.SphereGeometry(.05, 10, 8), hairM);
-    st.position.set(sx * (.185 + i * .008) + (i % 2 ? sx * .015 : 0), 1.07 - i * .075, .02 - i * .03);
-    st.scale.set(.9, 1.5, 1); body.add(st);
-  }
-  // fringe: Ella side-swept, Lotta parted in the middle
-  const fr = hero.len === 'long' ? [[-.1, .55], [.1, -.55]] : [[.04, -.28]];
-  for (const [x, r] of fr) {
-    const f = new THREE.Mesh(new THREE.SphereGeometry(.1, 14, 10), hairM);
-    f.position.set(x, hero.len === 'long' ? 1.27 : 1.255, hero.len === 'long' ? .11 : .125); f.scale.set(hero.len === 'long' ? .8 : 1.45, hero.len === 'long' ? .34 : .42, .5); f.rotation.z = r; body.add(f);
-  }
-  const irisM = M(hero.eyes, { roughness: .25 }), pupilM = M('#1e1424', { roughness: .2 }), whiteM = M('#ffffff', { emissive: '#ffffff', emissiveIntensity: .5 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.2, 48, 32), new THREE.MeshStandardMaterial({ map: faceTexCache[hero.key] ||= faceTex(hero), roughness: .55 }));
+  head.position.y = 1.13; head.scale.set(1, 1.05, 1); body.add(head);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(.016, 10, 8), skin); nose.position.set(0, 1.1, .2); body.add(nose);
+  // ears with little sparkly earrings (both girls wear them)
   for (const s of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(.037, 14, 10), irisM); e.position.set(s * .072, 1.13, .176); e.scale.z = .55; body.add(e);
-    const pu = new THREE.Mesh(new THREE.SphereGeometry(.019, 10, 8), pupilM); pu.position.set(s * .072, 1.128, .193); pu.scale.z = .5; body.add(pu);
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(.011, 6, 6), whiteM); hl.position.set(s * .072 + .013, 1.146, .2); body.add(hl);
-    const brow = new THREE.Mesh(new THREE.TorusGeometry(.035, .006, 4, 10, Math.PI * .7), M(new THREE.Color(hero.hair).multiplyScalar(.75)));
-    brow.position.set(s * .074, 1.172, .178); brow.rotation.z = Math.PI * .15; body.add(brow);
-    const ch = new THREE.Mesh(new THREE.SphereGeometry(.035, 10, 8), M('#ffa8c8')); ch.position.set(s * .12, 1.075, .15); ch.scale.z = .4; body.add(ch);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(.03, 8, 8), skin); ear.position.set(s * .197, 1.12, -.005); ear.scale.set(.6, 1, .8); body.add(ear);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(.011), M(hero.gem, { metalness: .6, roughness: .1, emissive: hero.gem, emissiveIntensity: .5 })); gem.position.set(s * .203, 1.088, .005); body.add(gem);
   }
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(.017, 8, 8), M('#f8c8b0')); nose.position.set(0, 1.098, .197); body.add(nose);
-  if (hero.freckles) {
-    const fM = M('#c98a5e');
-    for (const [x, y] of [[-.05, 1.095], [-.075, 1.085], [-.06, 1.075], [.05, 1.095], [.075, 1.085], [.06, 1.075], [-.03, 1.1], [.03, 1.1]]) {
-      const z = Math.sqrt(Math.max(0, .04 - x * x - (y - 1.13) ** 2)) + .001;
-      const f = new THREE.Mesh(new THREE.SphereGeometry(.0055, 5, 4), fM); f.position.set(x, y, z); body.add(f);
-    }
+  const hl = new THREE.Color(hero.hair).lerp(new THREE.Color('#fff4d6'), .35);
+  const hairM2 = M(hl, { roughness: .6 });
+  const long = hero.len === 'long';
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(.222, 32, 16, 0, Math.PI * 2, 0, Math.PI * .5), hairM);
+  cap.position.set(0, 1.145, -.025); cap.rotation.x = long ? -.5 : -.62; body.add(cap);
+  const back = new THREE.Mesh(new THREE.SphereGeometry(.21, 16, 12), hairM); back.position.set(0, 1.11, -.07); back.scale.set(1.05, 1.02, .92); body.add(back);
+  const strand = (pts, r, m) => body.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), 24, r, 7, false), m));
+  if (long) { // Lotta: middle parting, long waves down her back and over the shoulders
+    for (const sx of [-1, 1]) { const pt = new THREE.Mesh(new THREE.SphereGeometry(.1, 14, 10), hairM); pt.position.set(sx * .085, 1.285, .02); pt.scale.set(1.15, .5, 1.35); pt.rotation.z = sx * -.45; body.add(pt); }
+  } else { // Ella: hair swept back, a bit tousled
+    for (const [x, z, sc] of [[-.06, -.02, 1], [.07, -.04, .9], [0, -.1, 1.1]]) { const t = new THREE.Mesh(new THREE.SphereGeometry(.09, 12, 10), hairM); t.position.set(x, 1.3, z); t.scale.set(1.2 * sc, .55, 1.2); body.add(t); }
+    for (const [x, d] of [[-.05, 1], [.03, -1], [.1, 1]]) strand([[x, 1.31, -.02], [x + d * .04, 1.37, .02], [x + d * .085, 1.345, .05]], .007, hairM2);
   }
-  const big = hero.smile === 'big';
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(big ? .058 : .036, big ? .014 : .01, 6, 14, Math.PI), M('#d14d7d'));
-  smile.position.set(0, big ? 1.072 : 1.064, .186); smile.rotation.z = Math.PI; smile.scale.y = big ? .8 : .7; body.add(smile);
+  const N = long ? 11 : 9, yEnd = long ? .62 : .93;
+  for (let k = 0; k < N; k++) {
+    const x0 = -.17 + k * .34 / (N - 1), pts = [[x0 * .8, 1.25, -.1], [x0 * 1.05, 1.12, -.19]];
+    for (let y = 1.02; y >= yEnd - .001; y -= .06) pts.push([x0 * 1.18 + .018 * Math.sin(y * 28 + k), y, -.19 - .015 * Math.cos(y * 20 + k)]);
+    strand(pts, long ? .042 : .046, k % 3 === 1 ? hairM2 : hairM);
+  }
+  for (const sx of [-1, 1]) for (let k = 0; k < (long ? 3 : 2); k++) {
+    const o2 = k * .028;
+    if (long) strand([[sx * (.13 + o2), 1.27, .1 - o2], [sx * (.2 + o2 * .5), 1.13, .06 - o2], [sx * (.215 + o2 * .5), 1.0, .05], [sx * (.185 + o2), .88, .1 + .02 * Math.sin(k * 2)], [sx * (.17 + o2), .76, .12], [sx * (.19 + o2), .68, .11]], .03, k === 1 ? hairM2 : hairM);
+    else strand([[sx * (.12 + o2), 1.28, .07 - o2], [sx * (.2 + o2 * .4), 1.16, -.03 - o2], [sx * (.215 + o2 * .5), 1.03, -.05], [sx * (.25 + o2), .95, -.03], [sx * (.28 + o2), .97, .0]], .032, k === 1 ? hairM2 : hairM);
+  }
   addAccessory(body, o);
   g.userData = { root, armL, armR, legL, legR };
   return g;
@@ -556,6 +587,7 @@ const dying = [];
 function passFloor() {
   const f = floors[ch.next]; if (f) dying.push({ f, t: 0 });
   ch.next++; ch.air++; save.stars++;
+  if (ch.next % 10 === 0 && ch.next < FLOORS && ch.next > ch.checkpoint) { ch.checkpoint = ch.next; setTimeout(() => { toast('⭐ Hvězdička!'); sfx.star(); }, 500); }
   sfx.pass(ch.air - 1);
   doBurst(0, ch.y + .3, CHAR_R, ['#ffffff', '#ffd6f2', '#c7a4ff', '#9fd0ff'], 10, 2.5);
   // figure-skating move
@@ -587,9 +619,14 @@ function oops() {
   setTimeout(() => {
     $('oops').hidden = true;
     const c = ch.checkpoint; const t = levelData[c]; let j = t.findIndex(v => v === 0); if (j < 0) j = 0;
+    // bring back every floor passed since the checkpoint, otherwise Lotta would fall through empty space
+    for (let i = c; i < ch.next; i++) {
+      const f = floors[i]; if (!f) continue;
+      const k = dying.findIndex(d => d.f === f); if (k >= 0) dying.splice(k, 1);
+      f.scale.set(1, 1, 1); f.position.y = floorY(i); tower.add(f);
+    }
     rotY = -(j + .5) * SA; Object.assign(ch, { next: c, y: floorY(c) + 1.2, vy: 0, hearts: 3, air: 0, move: null, inv: 1 });
-    // restore floors that were removed above? (none: checkpoint floor is never passed)
-    camFloor = floorY(c); updateHud(); state = 'play';
+    camFloor = camY = floorY(c) + 1.2; updateHud(); state = 'play';
   }, 1600);
 }
 function finishLevel() {
@@ -753,7 +790,7 @@ function frame(now) {
 startLevel(save.level); menuText();
 if (save.level > 1) { /* keep level */ }
 requestAnimationFrame(frame);
-window.__jt = { ch, get state() { return state; }, get rotY() { return rotY; }, set rotY(v) { rotY = v; }, typeAt, levelData: () => levelData, startLevel, showChoices };
+window.__jt = { THREE, buildGirl, HEROES, outfit, get floors() { return floors; }, tower, ch, get state() { return state; }, get rotY() { return rotY; }, set rotY(v) { rotY = v; }, typeAt, levelData: () => levelData, startLevel, showChoices };
 </script>
 
 </body>
