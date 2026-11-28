@@ -81,7 +81,8 @@ h2{font-family:var(--display);font-weight:800;font-size:clamp(28px,6vw,44px);mar
 
 <div class="overlay" id="menu">
   <h1>Ella &amp; Lotta's<br>Jump Tower</h1>
-  <p class="sub">Pomoz Lottě seskákat dolů k Elle! Toč věží prstem.</p>
+  <p class="sub" id="story"></p>
+  <div class="cards small" id="heroes" aria-label="Vyber postavu"></div>
   <button class="big" id="playBtn">Hrát ▶</button>
   <div class="row">
     <button class="big alt" id="wardBtn">👗 Šatník</button>
@@ -92,7 +93,7 @@ h2{font-family:var(--display);font-weight:800;font-size:clamp(28px,6vw,44px);mar
 
 <div class="overlay dim" id="complete" hidden>
   <h2>Hurá! Level hotový 🎉</h2>
-  <p class="sub">Vyber Lottě nové šaty</p>
+  <p class="sub" id="pickText"></p>
   <div class="cards" id="choices"></div>
 </div>
 
@@ -133,7 +134,13 @@ const SEASONS = [
     pc: ['#ffffff', '#e6f2ff', '#f0e0ff'], fall: 0.7, rings: ['#a8d4ff', '#d8c0ff', '#ffc2e2'] },
 ];
 
+const HEROES = {
+  ella: { key: 'ella', name: 'Ella', dat: 'Elle', hair: '#e8cf93', len: 'short', eyes: '#7d9ab4', freckles: false, smile: 'soft' },
+  lotta: { key: 'lotta', name: 'Lotta', dat: 'Lottě', hair: '#dcb36c', len: 'long', eyes: '#6b3b1e', freckles: true, smile: 'big' },
+};
 const OUTFITS = [
+  { id: 'ella', name: 'Ellino růžové', dress: '#ff5fa8', top: '#ffd3e8', acc: 'daisy', accC: '#ffe066' },
+  { id: 'lotta', name: 'Lottino zelené', dress: '#9ccc86', top: '#eef8e6', acc: 'star', accC: '#ffffff' },
   { id: 'purple', name: 'Fialový třpyt', dress: '#b28dff', top: '#dcc8ff', acc: 'tiara', accC: '#fff3a0' },
   { id: 'princess', name: 'Růžová princezna', dress: '#ff94c9', top: '#ffd0e8', acc: 'crown', accC: '#ffd36e' },
   { id: 'ice', name: 'Modrý led', dress: '#86c3ff', top: '#d5edff', acc: 'flake', accC: '#ffffff' },
@@ -147,11 +154,14 @@ const OUTFITS = [
   { id: 'kitty', name: 'Kočička', dress: '#d9b8ff', top: '#ffe0f0', acc: 'ears', accC: '#ff9fd2' },
   { id: 'sunny', name: 'Sluníčko', dress: '#ffd36e', top: '#fff3c4', acc: 'flowers', accC: '#ff9fd2' },
 ];
-const ELLA_OUTFIT = { dress: '#8fd0ff', top: '#ffffff', acc: 'bow', accC: '#b48cff' };
 
 /* ---------- save ---------- */
-let save = { level: 1, owned: ['purple'], wear: 'purple', stars: 0, sound: true };
+let save = { level: 1, owned: ['ella', 'lotta', 'purple'], wear: { ella: 'ella', lotta: 'lotta' }, hero: 'lotta', stars: 0, sound: true };
 try { const s = JSON.parse(localStorage.getItem('jt-save') || 'null'); if (s && s.owned) save = Object.assign(save, s); } catch (e) {}
+if (typeof save.wear === 'string') save.wear = { ella: 'ella', lotta: save.wear };
+for (const id of ['ella', 'lotta']) if (!save.owned.includes(id)) save.owned.unshift(id);
+if (!HEROES[save.hero]) save.hero = 'lotta';
+const hero = () => HEROES[save.hero], friendHero = () => HEROES[save.hero === 'lotta' ? 'ella' : 'lotta'];
 function persist() { try { localStorage.setItem('jt-save', JSON.stringify(save)); } catch (e) {} }
 const outfit = id => OUTFITS.find(o => o.id === id) || OUTFITS[0];
 
@@ -226,10 +236,10 @@ const petalTex = canvasTex(64, (g, s) => { g.fillStyle = '#fff'; g.beginPath(); 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .5 }, o));
 function starShape(r1, r2) { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? r2 : r1, a = i * Math.PI / 5 + Math.PI / 2; i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r); } return s; }
 
-function buildGirl(o, hairColor, style) {
+function buildGirl(o, hero) {
   const g = new THREE.Group(), root = new THREE.Group(), body = new THREE.Group();
   g.add(root); root.add(body); root.position.y = .66; body.position.y = -.66;
-  const skin = M('#ffdcc8'), hairM = M(hairColor, { roughness: .65 });
+  const skin = M('#ffdcc8'), hairM = M(hero.hair, { roughness: .6, metalness: .05 });
   const dressM = M(o.dress, { roughness: .3, metalness: .15, map: glitterTex }), topM = M(o.top, { roughness: .4 });
   function leg(x) {
     const p = new THREE.Group(); p.position.set(x, .42, 0);
@@ -252,17 +262,49 @@ function buildGirl(o, hairColor, style) {
   }
   const armL = arm(-1), armR = arm(1);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.2, 24, 18), skin); head.position.y = 1.13; body.add(head);
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(.218, 24, 14, 0, Math.PI * 2, 0, Math.PI * .56), hairM); cap.position.set(0, 1.14, -.02); cap.rotation.x = -.32; body.add(cap);
-  const back = new THREE.Mesh(new THREE.SphereGeometry(.2, 16, 12), hairM); back.position.set(0, 1.1, -.07); back.scale.set(1.04, 1, .9); body.add(back);
-  if (style === 'buns') { for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.SphereGeometry(.085, 12, 10), hairM); b.position.set(s * .17, 1.27, -.03); body.add(b); } }
-  else { const pt = new THREE.Mesh(new THREE.SphereGeometry(.09, 12, 10), hairM); pt.position.set(0, 1.22, -.24); pt.scale.set(.9, 1.5, .9); body.add(pt); }
-  const eyeM = M('#3a2350', { roughness: .2 }), whiteM = M('#ffffff', { emissive: '#ffffff', emissiveIntensity: .5 });
+  const capT = hero.len === 'long' ? .5 : .56;
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(.218, 24, 14, 0, Math.PI * 2, 0, Math.PI * capT), hairM); cap.position.set(0, 1.14, -.02); cap.rotation.x = hero.len === 'long' ? -.5 : -.32; body.add(cap);
+  const back = new THREE.Mesh(new THREE.SphereGeometry(.205, 16, 12), hairM); back.position.set(0, 1.1, -.06); back.scale.set(1.06, 1, .92); body.add(back);
+  // wavy hair flowing down the back: shoulder length for Ella, long for Lotta
+  const layers = hero.len === 'long' ? 6 : 3;
+  for (let i = 0; i < layers; i++) {
+    const l = new THREE.Mesh(new THREE.SphereGeometry(.1, 14, 10), hairM);
+    l.position.set((i % 2 ? .016 : -.016), 1.0 - i * .078, -.11 - i * .012);
+    l.scale.set(1.9 + i * .06, .72, .6); body.add(l);
+  }
+  // strands framing the face
+  const side = hero.len === 'long' ? 4 : 2;
+  for (const sx of [-1, 1]) for (let i = 0; i < side; i++) {
+    const st = new THREE.Mesh(new THREE.SphereGeometry(.05, 10, 8), hairM);
+    st.position.set(sx * (.185 + i * .008) + (i % 2 ? sx * .015 : 0), 1.07 - i * .075, .02 - i * .03);
+    st.scale.set(.9, 1.5, 1); body.add(st);
+  }
+  // fringe: Ella side-swept, Lotta parted in the middle
+  const fr = hero.len === 'long' ? [[-.1, .55], [.1, -.55]] : [[.04, -.28]];
+  for (const [x, r] of fr) {
+    const f = new THREE.Mesh(new THREE.SphereGeometry(.1, 14, 10), hairM);
+    f.position.set(x, hero.len === 'long' ? 1.27 : 1.255, hero.len === 'long' ? .11 : .125); f.scale.set(hero.len === 'long' ? .8 : 1.45, hero.len === 'long' ? .34 : .42, .5); f.rotation.z = r; body.add(f);
+  }
+  const irisM = M(hero.eyes, { roughness: .25 }), pupilM = M('#1e1424', { roughness: .2 }), whiteM = M('#ffffff', { emissive: '#ffffff', emissiveIntensity: .5 });
   for (const s of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(.034, 12, 10), eyeM); e.position.set(s * .072, 1.13, .178); e.scale.z = .6; body.add(e);
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(.011, 6, 6), whiteM); hl.position.set(s * .072 + .012, 1.145, .2); body.add(hl);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(.037, 14, 10), irisM); e.position.set(s * .072, 1.13, .176); e.scale.z = .55; body.add(e);
+    const pu = new THREE.Mesh(new THREE.SphereGeometry(.019, 10, 8), pupilM); pu.position.set(s * .072, 1.128, .193); pu.scale.z = .5; body.add(pu);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(.011, 6, 6), whiteM); hl.position.set(s * .072 + .013, 1.146, .2); body.add(hl);
+    const brow = new THREE.Mesh(new THREE.TorusGeometry(.035, .006, 4, 10, Math.PI * .7), M(new THREE.Color(hero.hair).multiplyScalar(.75)));
+    brow.position.set(s * .074, 1.172, .178); brow.rotation.z = Math.PI * .15; body.add(brow);
     const ch = new THREE.Mesh(new THREE.SphereGeometry(.035, 10, 8), M('#ffa8c8')); ch.position.set(s * .12, 1.075, .15); ch.scale.z = .4; body.add(ch);
   }
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(.04, .011, 6, 12, Math.PI), M('#d14d7d')); smile.position.set(0, 1.07, .19); smile.rotation.z = Math.PI; body.add(smile);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(.017, 8, 8), M('#f8c8b0')); nose.position.set(0, 1.098, .197); body.add(nose);
+  if (hero.freckles) {
+    const fM = M('#c98a5e');
+    for (const [x, y] of [[-.05, 1.095], [-.075, 1.085], [-.06, 1.075], [.05, 1.095], [.075, 1.085], [.06, 1.075], [-.03, 1.1], [.03, 1.1]]) {
+      const z = Math.sqrt(Math.max(0, .04 - x * x - (y - 1.13) ** 2)) + .001;
+      const f = new THREE.Mesh(new THREE.SphereGeometry(.0055, 5, 4), fM); f.position.set(x, y, z); body.add(f);
+    }
+  }
+  const big = hero.smile === 'big';
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(big ? .058 : .036, big ? .014 : .01, 6, 14, Math.PI), M('#d14d7d'));
+  smile.position.set(0, big ? 1.072 : 1.064, .186); smile.rotation.z = Math.PI; smile.scale.y = big ? .8 : .7; body.add(smile);
   addAccessory(body, o);
   g.userData = { root, armL, armR, legL, legR };
   return g;
@@ -291,6 +333,11 @@ function addAccessory(body, o) {
     case 'flowers': {
       for (let i = 0; i < 8; i++) { const ang = i / 8 * Math.PI * 2; const f = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 8), M(i % 2 ? o.accC : '#ffffff', { emissive: o.accC, emissiveIntensity: .1 })); f.position.set(Math.sin(ang) * .19, 1.24 + Math.cos(ang * 2) * .01, Math.cos(ang) * .19 - .02); a.add(f); }
       break;
+    }
+    case 'daisy': {
+      const d = new THREE.Group(); d.position.set(.15, 1.27, .07); d.rotation.set(.3, .5, 0);
+      for (let i = 0; i < 8; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(.03, 8, 6), M('#ffffff')); const a = i / 8 * Math.PI * 2; p.position.set(Math.cos(a) * .045, Math.sin(a) * .045, 0); p.scale.set(1, .55, .4); p.rotation.z = a; d.add(p); }
+      const c = new THREE.Mesh(new THREE.SphereGeometry(.026, 10, 8), shiny); c.position.z = .01; d.add(c); a.add(d); break;
     }
     case 'ears': {
       for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.ConeGeometry(.06, .12, 4), shiny); e.position.set(s * .12, 1.33, -.02); e.rotation.z = -s * .35; a.add(e); }
@@ -398,9 +445,6 @@ function buildTower(L) {
     }
     tower.add(fg); floors.push(fg);
   });
-  // star on top of finish, Ella waits there
-  ella.position.set(Math.sin(.75) * 1.55, floorY(FLOORS), Math.cos(.75) * 1.55);
-  ella.rotation.y = -.35;
   setSeason(season);
 }
 const cloudM = M('#7d6fa3', { roughness: .9 });
@@ -458,13 +502,19 @@ const TW = 70, tw = makePoints(TW, .16, starTex, true);
   for (let i = 0; i < TW; i++) { const a = Math.random() * 6.28, r = 2.6 + Math.random() * 2.5; pos.set([Math.sin(a) * r, (Math.random() - .5) * 16, Math.cos(a) * r - 1], i * 3); c.set(['#ffffff', '#ffd6f2', '#d8e6ff', '#fff3b0'][i % 4]); col.set([c.r, c.g, c.b], i * 3); } }
 
 /* ---------- characters ---------- */
-let lotta = buildGirl(outfit(save.wear), '#f4cf7c', 'buns'); scene.add(lotta);
-const ella = buildGirl(ELLA_OUTFIT, '#8a5a3c', 'pony'); scene.add(ella);
+let lotta = null, ella = null; // lotta = the player's character, ella = the friend waiting at the bottom
+function buildCharacters() {
+  if (lotta) scene.remove(lotta); if (ella) scene.remove(ella);
+  lotta = buildGirl(outfit(save.wear[save.hero]), hero()); scene.add(lotta);
+  const fh = friendHero(); ella = buildGirl(outfit(save.wear[fh.key]), fh); scene.add(ella);
+  ella.position.set(Math.sin(.75) * 1.55, floorY(FLOORS), Math.cos(.75) * 1.55); ella.rotation.y = -.35;
+}
+buildCharacters();
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(.28, 24), new THREE.MeshBasicMaterial({ color: 0x6b3fa0, transparent: true, opacity: .25, depthWrite: false }));
 shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
 function wearOutfit(id) {
-  save.wear = id; persist();
-  const old = lotta; lotta = buildGirl(outfit(id), '#f4cf7c', 'buns'); lotta.position.copy(old.position); scene.remove(old); scene.add(lotta);
+  save.wear[save.hero] = id; persist();
+  const old = lotta; lotta = buildGirl(outfit(id), hero()); lotta.position.copy(old.position); scene.remove(old); scene.add(lotta);
 }
 
 /* ---------- game state ---------- */
@@ -552,16 +602,16 @@ function finishLevel() {
 const pr = { renderer: null, scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(30, 220 / 260, .1, 20), cache: {} };
 pr.scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c0ff, 1.8)); { const d = new THREE.DirectionalLight(0xffffff, 1.4); d.position.set(2, 3, 4); pr.scene.add(d); }
 pr.cam.position.set(0, .8, 3.2); pr.cam.lookAt(0, .68, 0);
-function thumb(o) {
-  if (pr.cache[o.id]) return pr.cache[o.id];
+function thumb(o, h = hero()) {
+  const key = o.id + h.key; if (pr.cache[key]) return pr.cache[key];
   if (!pr.renderer) { pr.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); pr.renderer.setSize(220, 260); pr.renderer.outputColorSpace = THREE.SRGBColorSpace; }
-  const g = buildGirl(o, '#f4cf7c', 'buns'); g.rotation.y = .35; pr.scene.add(g);
+  const g = buildGirl(o, h); g.rotation.y = .35; pr.scene.add(g);
   pr.renderer.render(pr.scene, pr.cam); const url = pr.renderer.domElement.toDataURL(); pr.scene.remove(g);
-  return pr.cache[o.id] = url;
+  return pr.cache[key] = url;
 }
-function card(o, onPick, on) {
+function card(o, onPick, on, h, label) {
   const b = document.createElement('button'); b.className = 'card' + (on ? ' on' : '');
-  b.innerHTML = `<img alt=""><span></span>`; b.querySelector('img').src = thumb(o); b.querySelector('span').textContent = o.name;
+  b.innerHTML = `<img alt=""><span></span>`; b.querySelector('img').src = thumb(o, h); b.querySelector('span').textContent = label || o.name;
   b.onclick = () => { sfx.click(); onPick(o); }; return b;
 }
 function showChoices() {
@@ -573,11 +623,12 @@ function showChoices() {
     wearOutfit(pick.id); $('complete').hidden = true; startLevel(level + 1); state = 'play';
     if (level % 4 === 1) toast(`${curSeason.icon} ${curSeason.name}`); else toast(`Level ${level}`);
   })));
+  $('pickText').textContent = `Vyber ${hero().dat} nové šaty`;
   $('complete').hidden = false; state = 'choose';
 }
 function showWardrobe() {
   const box = $('owned'); box.innerHTML = '';
-  save.owned.map(outfit).forEach(o => box.appendChild(card(o, pick => { wearOutfit(pick.id); showWardrobe(); }, o.id === save.wear)));
+  save.owned.map(outfit).forEach(o => box.appendChild(card(o, pick => { wearOutfit(pick.id); showWardrobe(); }, o.id === save.wear[save.hero])));
   $('menu').hidden = true; $('wardrobe').hidden = false;
 }
 
@@ -601,7 +652,15 @@ $('soundBtn').textContent = save.sound ? '🔊 Zvuk' : '🔈 Ticho';
 $('homeBtn').onclick = () => { if (state === 'play') { state = 'paused'; $('paused').hidden = false; } };
 $('resumeBtn').onclick = () => { $('paused').hidden = true; state = 'play'; };
 $('quitBtn').onclick = () => { $('paused').hidden = true; $('hud').hidden = true; startLevel(level); state = 'menu'; $('menu').hidden = false; menuText(); };
-function menuText() { $('menuLvl').textContent = `Level ${level} · ${curSeason.name} · ⭐ ${save.stars} · šatů: ${save.owned.length}/${OUTFITS.length}`; }
+function showHeroes() {
+  const box = $('heroes'); box.innerHTML = '';
+  for (const h of Object.values(HEROES)) box.appendChild(card(outfit(save.wear[h.key]), () => {
+    if (save.hero === h.key) return; save.hero = h.key; persist(); buildCharacters(); showHeroes(); menuText();
+  }, save.hero === h.key, h, h.name));
+  const f = friendHero(); $('story').textContent = `Pomoz ${hero().dat} seskákat dolů k ${f.dat}! Toč věží prstem.`;
+}
+function menuText() {
+  showHeroes(); $('menuLvl').textContent = `Level ${level} · ${curSeason.name} · ⭐ ${save.stars} · šatů: ${save.owned.length}/${OUTFITS.length}`; }
 
 /* ---------- pose / animation ---------- */
 const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
