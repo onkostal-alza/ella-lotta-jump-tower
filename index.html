@@ -96,7 +96,7 @@ h2{font-family:var(--display);font-weight:800;font-size:clamp(28px,6vw,44px);mar
   <p class="sub" id="pickText"></p>
   <div class="cards" id="choices"></div>
   <div class="row">
-    <button class="big" id="nextBtn">Další level ▶</button>
+    <button class="big" id="nextBtn" hidden>Další level ▶</button>
     <button class="big alt" id="toMenuBtn">🏠 Menu</button>
   </div>
 </div>
@@ -157,6 +157,15 @@ const OUTFITS = [
   { id: 'snow', name: 'Sněhová vločka', dress: '#eaf4ff', top: '#bfe0ff', acc: 'tiara', accC: '#bfe6ff' },
   { id: 'kitty', name: 'Kočička', dress: '#d9b8ff', top: '#ffe0f0', acc: 'ears', accC: '#ff9fd2' },
   { id: 'sunny', name: 'Sluníčko', dress: '#ffd36e', top: '#fff3c4', acc: 'flowers', accC: '#ff9fd2' },
+  // funny costumes
+  { id: 'panda', name: 'Panda', costume: true, dress: '#ffffff', top: '#2d2a33', acc: 'panda', accC: '#2d2a33', pattern: 'panda' },
+  { id: 'scarecrow', name: 'Strašák', costume: true, dress: '#b07f4c', top: '#e8c46a', acc: 'strawhat', accC: '#e8c46a', pattern: 'patches' },
+  { id: 'bee', name: 'Včelka', costume: true, dress: '#ffd23f', top: '#2d2a33', acc: 'antennae', accC: '#2d2a33', pattern: 'stripes' },
+  { id: 'unicorn', name: 'Jednorožec', costume: true, dress: '#ffffff', top: '#ffc2ec', acc: 'horn', accC: '#ffd36e', pattern: 'rainbow' },
+  { id: 'frog', name: 'Žabka', costume: true, dress: '#7ed36b', top: '#c9f2b8', acc: 'frog', accC: '#7ed36b' },
+  { id: 'bunny', name: 'Zajíček', costume: true, dress: '#f4f0f6', top: '#ffd0e6', acc: 'bunny', accC: '#ffffff' },
+  { id: 'ladybug', name: 'Beruška', costume: true, dress: '#ff4a5a', top: '#2d2a33', acc: 'antennae', accC: '#2d2a33', pattern: 'dots' },
+  { id: 'dino', name: 'Dráček', costume: true, dress: '#8fd6a8', top: '#ffe08a', acc: 'spikes', accC: '#ffb86b' },
 ];
 
 /* ---------- save ---------- */
@@ -197,8 +206,8 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
-scene.add(new THREE.HemisphereLight(0xfff4ff, 0xc9b2ff, 1.25));
-const sun = new THREE.DirectionalLight(0xffffff, 1.25); sun.position.set(3, 8, 6); scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xfff4ff, 0xc9b2ff, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 8, 6); scene.add(sun);
 scene.add(sun.target);
 const rim = new THREE.DirectionalLight(0xffc6ec, 0.8); rim.position.set(-5, 2, -4); scene.add(rim);
 
@@ -305,11 +314,28 @@ function faceTex(h) {
 }
 function canvasTex2(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 
+const patternCache = {};
+function patternTex(o) {
+  if (patternCache[o.id]) return patternCache[o.id];
+  const t = canvasTex(256, (g, s) => {
+    g.fillStyle = o.dress; g.fillRect(0, 0, s, s);
+    if (o.pattern === 'stripes') { g.fillStyle = '#2d2a33'; for (let y = 0; y < s; y += 64) g.fillRect(0, y, s, 26); }
+    if (o.pattern === 'dots') { g.fillStyle = '#2d2a33'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc((i * 97) % s + 14, (i * 61) % s + 14, 18, 0, 7); g.fill(); } }
+    if (o.pattern === 'rainbow') RAINBOW.forEach((c, i) => { g.fillStyle = c; g.fillRect(0, s * .25 + i * 22, s, 22); });
+    if (o.pattern === 'panda') { g.fillStyle = '#2d2a33'; g.fillRect(0, 0, s, s * .38); }
+    if (o.pattern === 'patches') {
+      for (const [x, y, w, h, c] of [[20, 120, 60, 50, '#7fa3d6'], [150, 40, 55, 60, '#d96a6a'], [110, 170, 70, 45, '#8fbf6a']]) {
+        g.fillStyle = c; g.fillRect(x, y, w, h); g.strokeStyle = '#3b2a1a'; g.setLineDash([6, 5]); g.lineWidth = 3; g.strokeRect(x + 4, y + 4, w - 8, h - 8);
+      }
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; return patternCache[o.id] = t;
+}
 function buildGirl(o, hero) {
   const g = new THREE.Group(), root = new THREE.Group(), body = new THREE.Group();
   g.add(root); root.add(body); root.position.y = .66; body.position.y = -.66;
   const skin = M('#ffdcc8'), hairM = M(hero.hair, { roughness: .6, metalness: .05 });
-  const dressM = M(o.dress, { roughness: .3, metalness: .15, map: glitterTex }), topM = M(o.top, { roughness: .4 });
+  const dressM = o.pattern ? M('#ffffff', { roughness: .5, map: patternTex(o) }) : M(o.dress, { roughness: .3, metalness: .15, map: glitterTex }), topM = M(o.top, { roughness: .4 });
   function leg(x) {
     const p = new THREE.Group(); p.position.set(x, .42, 0);
     const l = new THREE.Mesh(new THREE.CylinderGeometry(.045, .042, .17, 10), M('#fff2fa')); l.position.y = -.08; p.add(l);
@@ -407,6 +433,46 @@ function addAccessory(body, o) {
       const d = new THREE.Group(); d.position.set(.15, 1.27, .07); d.rotation.set(.3, .5, 0);
       for (let i = 0; i < 8; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(.03, 8, 6), M('#ffffff')); const a = i / 8 * Math.PI * 2; p.position.set(Math.cos(a) * .045, Math.sin(a) * .045, 0); p.scale.set(1, .55, .4); p.rotation.z = a; d.add(p); }
       const c = new THREE.Mesh(new THREE.SphereGeometry(.026, 10, 8), shiny); c.position.z = .01; d.add(c); a.add(d); break;
+    }
+    case 'panda': {
+      for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 10), shiny); e.position.set(s * .16, 1.3, -.02); e.scale.z = .6; a.add(e);
+        const p = new THREE.Mesh(new THREE.SphereGeometry(.045, 12, 10), M('#2d2a33')); p.position.set(s * .072, 1.13, .17); p.scale.set(1.2, 1.4, .35); p.rotation.z = s * .5; a.add(p); }
+      break;
+    }
+    case 'strawhat': {
+      const straw = M('#e8c46a', { roughness: .8 });
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(.34, .34, .02, 28), straw); brim.position.set(0, 1.3, -.01); brim.rotation.set(-.15, 0, .12); a.add(brim);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(.13, .17, .15, 18), straw); crown.position.set(.01, 1.38, -.02); crown.rotation.copy(brim.rotation); a.add(crown);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(.172, .172, .035, 18, 1, true), M('#d94b4b')); band.position.set(.01, 1.33, -.02); band.rotation.copy(brim.rotation); a.add(band);
+      for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; const t = new THREE.Mesh(new THREE.ConeGeometry(.018, .11, 5), straw); t.position.set(Math.sin(an) * .29, .37, Math.cos(an) * .29); t.rotation.set(Math.PI + Math.cos(an) * .4, 0, -Math.sin(an) * .4); a.add(t); }
+      break;
+    }
+    case 'antennae': {
+      for (const s of [-1, 1]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .2, 6), shiny); st.position.set(s * .08, 1.39, .02); st.rotation.z = -s * .4; a.add(st);
+        const b = new THREE.Mesh(new THREE.SphereGeometry(.03, 10, 8), shiny); b.position.set(s * .12, 1.48, .02); a.add(b); }
+      break;
+    }
+    case 'horn': {
+      const h = new THREE.Mesh(new THREE.ConeGeometry(.045, .22, 16), M('#ffd36e', { metalness: .4, roughness: .25, emissive: '#ffb800', emissiveIntensity: .2 })); h.position.set(0, 1.4, .1); h.rotation.x = .35; a.add(h);
+      for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.ConeGeometry(.045, .1, 8), M('#ffc2ec')); e.position.set(s * .13, 1.33, -.03); e.rotation.z = -s * .4; a.add(e); }
+      RAINBOW.forEach((c, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.05, 10, 8), M(c)); m.position.set(0, 1.3 - i * .06, -.17 - i * .012); a.add(m); });
+      break;
+    }
+    case 'frog': {
+      for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.075, 14, 12), M('#7ed36b')); e.position.set(s * .09, 1.32, .04); a.add(e);
+        const w = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 10), M('#ffffff')); w.position.set(s * .09, 1.33, .09); a.add(w);
+        const p = new THREE.Mesh(new THREE.SphereGeometry(.025, 10, 8), M('#1e1424')); p.position.set(s * .09, 1.33, .135); a.add(p); }
+      break;
+    }
+    case 'bunny': {
+      for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 10), M('#ffffff')); e.scale.set(1, 3.4, .55); e.position.set(s * .08, 1.45, -.02); e.rotation.z = -s * .15; a.add(e);
+        const i = new THREE.Mesh(new THREE.SphereGeometry(.03, 10, 8), M('#ffb3d0')); i.scale.set(1, 4, .3); i.position.set(s * .08, 1.45, .006); i.rotation.z = -s * .15; a.add(i); }
+      break;
+    }
+    case 'spikes': {
+      for (let i = 0; i < 6; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(.06, .15, 6), shiny); const y = 1.4 - i * .12, z = -.2 - (i > 1 ? .03 : 0);
+        sp.position.set(0, y, i < 2 ? -.12 - i * .06 : z); sp.rotation.x = -.6 - i * .15; a.add(sp); }
+      break;
     }
     case 'ears': {
       for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.ConeGeometry(.06, .12, 4), shiny); e.position.set(s * .12, 1.33, -.02); e.rotation.z = -s * .35; a.add(e); }
@@ -540,7 +606,7 @@ function buildTower(L) {
       if (ty !== 1) {
         const mesh = new THREE.Mesh(sectorGeo(n), finish ? ringMat(RAINBOW[j % 6], 'ring') : ringMat(color, ty === 2 ? 'danger' : 'ring'));
         mesh.rotation.y = j * SA; mesh.position.y = -DEPTH - .06; fg.add(mesh);
-        if (ty === 2) for (let p = 0; p < n; p++) addCones(fg, (j + p + .5) * SA);
+        if (ty === 2) addCones(fg, j * SA, (j + n) * SA);
       }
       k += n;
     }
@@ -560,15 +626,16 @@ const CONE_COLORS = ['#ff7a2e', '#ff5fa8', '#ffd23f', '#3fd6a0', '#4ab3ff', '#b4
 const coneMats = CONE_COLORS.map(c => new THREE.MeshPhysicalMaterial({ color: c, roughness: .35, clearcoat: .8, emissive: c, emissiveIntensity: .25 }));
 const coneBandM = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .2, clearcoat: 1, side: THREE.DoubleSide, emissive: '#ffffff', emissiveIntensity: .2 });
 let coneN = 0;
-function addCones(fg, a) {
-  // a zig-zag slalom line of colourful cones across the segment
-  const radii = [1.0, 1.36, 1.72, 2.08, 2.44];
-  radii.forEach((r, i) => {
-    const m = coneMats[coneN++ % coneMats.length], c = new THREE.Group(), an = a + (i % 2 ? .22 : -.22) * SA * (1.7 / r);
+function addCones(fg, a0, a1) {
+  // always three cones in a zig-zag, however wide the forbidden part is
+  const mid = (a0 + a1) / 2, half = (a1 - a0) / 2;
+  [1.15, 1.72, 2.3].forEach((r, i) => {
+    const m = coneMats[coneN++ % coneMats.length], c = new THREE.Group();
+    const an = mid + (i === 1 ? -1 : 1) * Math.min(half * .45, .3 / r) * (i === 0 ? -1 : 1);
     const base = new THREE.Mesh(coneBaseGeo, m); base.rotation.y = Math.PI / 4; base.position.y = .012; c.add(base);
     const cone = new THREE.Mesh(coneGeo, m); cone.position.y = .13; c.add(cone);
     const band = new THREE.Mesh(coneBandGeo, coneBandM); band.position.y = .13; c.add(band);
-    c.position.set(Math.sin(an) * r, 0, Math.cos(an) * r); c.scale.setScalar(.9); fg.add(c);
+    c.position.set(Math.sin(an) * r, 0, Math.cos(an) * r); fg.add(c);
   });
 }
 
@@ -731,14 +798,21 @@ function card(o, onPick, on, h, label) {
   b.onclick = () => { sfx.click(); onPick(o); }; return b;
 }
 function showUnlock() {
-  // finishing a level puts the next dress into the wardrobe; it is not chosen here
-  const next = OUTFITS.find(o => !save.owned.includes(o.id));
+  // pick one of three: dresses and funny costumes; the pick goes to the wardrobe and is worn straight away
+  const notOwned = OUTFITS.filter(o => !save.owned.includes(o.id)).sort(() => Math.random() - .5);
+  let pool = [];
+  const costume = notOwned.find(o => o.costume), dress = notOwned.find(o => !o.costume);
+  if (costume) pool.push(costume); if (dress) pool.push(dress);
+  for (const o of notOwned) if (pool.length < 3 && !pool.includes(o)) pool.push(o);
+  for (const o of OUTFITS.slice().sort(() => Math.random() - .5)) if (pool.length < 3 && !pool.includes(o)) pool.push(o);
+  pool = pool.sort(() => Math.random() - .5);
   const box = $('choices'); box.innerHTML = '';
-  if (next) {
-    save.owned.push(next.id); (save.fresh ||= []).push(next.id); persist();
-    $('pickText').textContent = 'Nové šaty jsou v šatníku 👗';
-    const c = card(next, () => {}, false); c.disabled = true; c.style.cursor = 'default'; box.appendChild(c);
-  } else $('pickText').textContent = 'Máš už všechny šaty! ✨';
+  pool.forEach(o => box.appendChild(card(o, pick => {
+    if (!save.owned.includes(pick.id)) save.owned.push(pick.id);
+    wearOutfit(pick.id); $('complete').hidden = true; startLevel(level + 1); state = 'play';
+    if (level % 4 === 1) toast(`${curSeason.icon} ${curSeason.name}`); else toast(`Level ${level}`);
+  })));
+  $('pickText').textContent = `Vyber ${hero().dat} šaty nebo kostým`;
   $('complete').hidden = false; state = 'choose';
 }
 $('nextBtn').onclick = () => {
