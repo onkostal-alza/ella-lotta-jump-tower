@@ -197,8 +197,8 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
-scene.add(new THREE.HemisphereLight(0xfff4ff, 0xc9b2ff, 1.1));
-const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(3, 8, 6); scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xfff4ff, 0xc9b2ff, 1.25));
+const sun = new THREE.DirectionalLight(0xffffff, 1.25); sun.position.set(3, 8, 6); scene.add(sun);
 scene.add(sun.target);
 const rim = new THREE.DirectionalLight(0xffc6ec, 0.8); rim.position.set(-5, 2, -4); scene.add(rim);
 
@@ -212,7 +212,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
     const pm = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3, 3), side: THREE.DoubleSide }); const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), pm);
     pl.position.set(x, y, z); pl.lookAt(0, 0, 0); es.add(pl);
   }
-  scene.environment = pmrem.fromScene(es, .03).texture;
+  // environment map kept off: it overexposed the cartoon characters
 }
 const bgCanvas = document.createElement('canvas'); bgCanvas.width = 64; bgCanvas.height = 512;
 const bgTex = new THREE.CanvasTexture(bgCanvas); bgTex.colorSpace = THREE.SRGBColorSpace;
@@ -504,8 +504,8 @@ const matCache = new Map();
 function ringMat(color, kind) {
   // solid pastel platforms with a glitter finish
   const k = color + kind; if (matCache.has(k)) return matCache.get(k);
-  const c = kind === 'danger' ? '#ff8f9e' : color;
-  const m = M(c, { roughness: .3, metalness: .1, map: glitterTex, emissive: c, emissiveIntensity: .1, envMapIntensity: .5 });
+  const c = kind === 'danger' ? '#4a3f6e' : color;
+  const m = M(c, { roughness: .3, metalness: .1, map: glitterTex, emissive: c, emissiveIntensity: kind === 'danger' ? .25 : .1 });
   matCache.set(k, m); return m;
 }
 const floorY = i => -i * SP;
@@ -556,16 +556,20 @@ function buildTower(L) {
 }
 // little slalom training cones mark the parts of a floor you must not land on
 const coneGeo = new THREE.ConeGeometry(.075, .22, 20), coneBandGeo = new THREE.CylinderGeometry(.043, .056, .045, 20, 1, true), coneBaseGeo = new THREE.CylinderGeometry(.11, .115, .025, 4);
-const coneM = new THREE.MeshPhysicalMaterial({ color: '#ff7a2e', roughness: .35, clearcoat: .8, emissive: '#ff5a00', emissiveIntensity: .12 });
-const coneBandM = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .2, clearcoat: 1, side: THREE.DoubleSide });
+const CONE_COLORS = ['#ff7a2e', '#ff5fa8', '#ffd23f', '#3fd6a0', '#4ab3ff', '#b46bff'];
+const coneMats = CONE_COLORS.map(c => new THREE.MeshPhysicalMaterial({ color: c, roughness: .35, clearcoat: .8, emissive: c, emissiveIntensity: .25 }));
+const coneBandM = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .2, clearcoat: 1, side: THREE.DoubleSide, emissive: '#ffffff', emissiveIntensity: .2 });
+let coneN = 0;
 function addCones(fg, a) {
-  for (const r of [1.15, 1.72, 2.3]) {
-    const c = new THREE.Group();
-    const base = new THREE.Mesh(coneBaseGeo, coneM); base.rotation.y = Math.PI / 4; base.position.y = .012; c.add(base);
-    const cone = new THREE.Mesh(coneGeo, coneM); cone.position.y = .13; c.add(cone);
+  // a zig-zag slalom line of colourful cones across the segment
+  const radii = [1.0, 1.36, 1.72, 2.08, 2.44];
+  radii.forEach((r, i) => {
+    const m = coneMats[coneN++ % coneMats.length], c = new THREE.Group(), an = a + (i % 2 ? .22 : -.22) * SA * (1.7 / r);
+    const base = new THREE.Mesh(coneBaseGeo, m); base.rotation.y = Math.PI / 4; base.position.y = .012; c.add(base);
+    const cone = new THREE.Mesh(coneGeo, m); cone.position.y = .13; c.add(cone);
     const band = new THREE.Mesh(coneBandGeo, coneBandM); band.position.y = .13; c.add(band);
-    c.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); fg.add(c);
-  }
+    c.position.set(Math.sin(an) * r, 0, Math.cos(an) * r); c.scale.setScalar(.9); fg.add(c);
+  });
 }
 
 /* ---------- particles ---------- */
@@ -828,12 +832,12 @@ function frame(now) {
 
   // Lotta
   ch.squash = Math.max(0, ch.squash - dt * 4);
-  lotta.position.set(0, ch.y, CHAR_R); lotta.scale.setScalar(1.0);
+  lotta.position.set(0, ch.y, CHAR_R); lotta.scale.setScalar(1.15);
   lotta.visible = ch.inv <= 0 || Math.floor(time * 12) % 2 === 0 || state !== 'play';
   pose(lotta, dt);
   // Ella hops
   ella.position.y = floorY(FLOORS) + Math.abs(Math.sin(time * 4)) * (state === 'won' ? .6 : .15);
-  ella.scale.setScalar(.95); pose(ella, dt);
+  ella.scale.setScalar(1.1); pose(ella, dt);
   // shadow on the platform below
   const sf = floorY(ch.next), st = typeAt(ch.next);
   shadow.visible = st !== 1; shadow.position.set(0, sf + .02, CHAR_R);
