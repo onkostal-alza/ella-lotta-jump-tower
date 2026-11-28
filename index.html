@@ -800,11 +800,12 @@ function card(o, onPick, on, h, label) {
 function showUnlock() {
   // pick one of three: dresses and funny costumes; the pick goes to the wardrobe and is worn straight away
   const notOwned = OUTFITS.filter(o => !save.owned.includes(o.id)).sort(() => Math.random() - .5);
+  // always a mix: two dresses and one funny costume (new ones first, then ones she already has)
+  const shuffled = OUTFITS.slice().sort(() => Math.random() - .5);
+  const pickFrom = (list, n, out) => { for (const o of list) if (out.length < n && !out.includes(o)) out.push(o); return out; };
   let pool = [];
-  const costume = notOwned.find(o => o.costume), dress = notOwned.find(o => !o.costume);
-  if (costume) pool.push(costume); if (dress) pool.push(dress);
-  for (const o of notOwned) if (pool.length < 3 && !pool.includes(o)) pool.push(o);
-  for (const o of OUTFITS.slice().sort(() => Math.random() - .5)) if (pool.length < 3 && !pool.includes(o)) pool.push(o);
+  pickFrom(notOwned.filter(o => !o.costume), 2, pool); pickFrom(shuffled.filter(o => !o.costume), 2, pool);
+  pickFrom(notOwned.filter(o => o.costume), 3, pool); pickFrom(shuffled.filter(o => o.costume), 3, pool);
   pool = pool.sort(() => Math.random() - .5);
   const box = $('choices'); box.innerHTML = '';
   pool.forEach(o => box.appendChild(card(o, pick => {
